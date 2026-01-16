@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,6 +147,13 @@ typedef struct controller_stats_t {
 
 } controller_stats_t;
 
+typedef struct feedback_webui_t {
+    controller_stats_t stats;
+    uint64_t lastcall;
+    char address[32];
+
+} feedback_webui_t;
+
 typedef struct control_stats_t {
     uint64_t frames;
     uint64_t ctrl_initial_frames;
@@ -179,8 +187,10 @@ typedef struct kntxt_t {
     uint32_t strobe_duration;
 
     char **presets;
+    uint8_t preset_id;
     int presets_total;
     char **masks;
+    uint8_t mask_id;
     int masks_total;
 
     char *preset;
@@ -244,6 +254,11 @@ void *imgerr(char *str) {
 
 double timediff(struct timeval *n, struct timeval *b) {
     return (double)(n->tv_usec - b->tv_usec) / 1000000 + (double)(n->tv_sec - b->tv_sec);
+}
+
+double timeu64(struct timeval *n) {
+    uint64_t xtime = (n->tv_sec * 1000) + (n->tv_usec / 1000);
+    return xtime;
 }
 
 char *uptime_prettify(size_t usec) {
@@ -401,8 +416,8 @@ void *thread_animate(void *extra) {
     int line = 0, maskline = 0;
 
     // allocate local copy of pixels
-    pixel_t *localpixels = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL);
-    pixel_t *localmask = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL);
+    pixel_t *localpixels = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t));
+    pixel_t *localmask = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t));
 
     // fetch initial frame already loaded by loader
     pthread_mutex_lock(&kntxt->lock);
@@ -714,8 +729,8 @@ void netsend_pixels_transform(kntxt_t *kntxt, pixel_t *monitor, pixel_t *preview
     }
 
     int barperseg[3][8] = {
-        {0,  1,  2,  3,  4,  5,  6,  7},
-        {8,  9,  10, 11, 12, 13, 14, 15},
+        {0,  1, 2, 12, 11},
+        {3,  4,  5, 7, 8, 9, 10, 14},
         {16, 17, 18, 19, 20, 21, 22, 23},
     };
 
@@ -779,10 +794,10 @@ void *thread_netsend(void *extra) {
 
     logger("[+] netsend: sending frames to controller");
 
-    pixel_t *monitor = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL); // live copy
-    pixel_t *preview = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL); // always visible copy
+    pixel_t *monitor = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t)); // live copy
+    pixel_t *preview = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t)); // always visible copy
 
-    uint8_t *localbitmap = (uint8_t *) calloc(sizeof(uint8_t), BITMAPSIZE);
+    uint8_t *localbitmap = (uint8_t *) calloc(BITMAPSIZE, sizeof(uint8_t));
 
     // transform time
     struct timeval before, after;
@@ -828,6 +843,44 @@ void *thread_netsend(void *extra) {
 //
 // feedback management
 //
+typedef struct feedback_unix_t {
+    int fd;
+    int conn;
+    feedback_webui_t buffer;
+    struct sockaddr_un saddr;
+
+} feedback_unix_t;
+
+void thread_feedback_force(feedback_unix_t *fsock, kntxt_t *kntxt) {
+    if(fsock->fd < 0) {
+        if((fsock->fd = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
+            diep("socket");
+        }
+
+        if(fsock->conn < 0) {
+            fsock->saddr.sun_family = AF_UNIX;
+            strcpy(fsock->saddr.sun_path, "/tmp/stageled.sock");
+
+            if((fsock->conn = connect(fsock->fd, (struct sockaddr *) &fsock->saddr, sizeof(fsock->saddr))) < 0) {
+                logger("connect: unix: error");
+                close(fsock->fd);
+                fsock->fd = -1;
+                return;
+            }
+        }
+    }
+
+    // logger("writing to sock %u", sizeof(fwbuf));
+    if(send(fsock->fd, &fsock->buffer, sizeof(fsock->buffer), MSG_NOSIGNAL) < 0) {
+        logger("fw write: failed");
+
+        // Closing current socket and trying to reopen next time
+        close(fsock->fd);
+        fsock->fd = -1;
+        fsock->conn = -1;
+    }
+}
+
 void *thread_feedback(void *extra) {
     kntxt_t *kntxt = (kntxt_t *) extra;
     char message[1024], ctrladdr[32];
@@ -836,6 +889,12 @@ void *thread_feedback(void *extra) {
     unsigned long clientaddr = 0;
     socklen_t clientlen = sizeof(client);
     int sock;
+
+    feedback_unix_t fsock = {
+        .fd = -1,
+        .conn = -1
+    };
+    memset(&fsock.buffer, 0x00, sizeof(fsock.buffer));
 
     if((sock = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
         diep("feedback: socket");
@@ -853,12 +912,24 @@ void *thread_feedback(void *extra) {
     struct timeval read_timeout;
     read_timeout.tv_sec = 0;
     read_timeout.tv_usec = 10000;
-    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &read_timeout, sizeof read_timeout);
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &read_timeout, sizeof(read_timeout));
+
+    struct timeval client_lastnotif;
+    gettimeofday(&client_lastnotif, NULL);
 
     while(kntxt->keepgoing) {
         int bytes = recvfrom(sock, message, sizeof(message), 0, (struct sockaddr *) &client, &clientlen);
 
         if(bytes <= 0) {
+            struct timeval now;
+            gettimeofday(&now, NULL);
+
+            double nowdiff = timediff(&now, &client_lastnotif);
+            if(nowdiff > 2) {
+                thread_feedback_force(&fsock, kntxt);
+                gettimeofday(&client_lastnotif, NULL);
+            }
+
             thread_wait(10000);
             continue;
         }
@@ -893,11 +964,15 @@ void *thread_feedback(void *extra) {
             // linking this client to main network stack
             free(kntxt->controladdr);
             kntxt->controladdr = strdup(ctrladdr);
+            strcpy(fsock.buffer.address, ctrladdr);
         }
 
         // make a lazy binary copy from controller
         memcpy(&kntxt->controller, message, bytes);
+        memcpy(&fsock.buffer.stats, message, bytes);
+
         gettimeofday(&kntxt->client.ctrl_last_feedback, NULL);
+        fsock.buffer.lastcall = timeu64(&kntxt->client.ctrl_last_feedback);
 
         kntxt->client.showframes = (kntxt->controller.frames - kntxt->client.ctrl_initial_frames);
         kntxt->client.dropped = kntxt->client.frames - kntxt->client.showframes;
@@ -905,6 +980,10 @@ void *thread_feedback(void *extra) {
             kntxt->client.droprate = (kntxt->client.dropped / (double) kntxt->client.frames) * 100;
 
         pthread_mutex_unlock(&kntxt->lock);
+
+        // Updating websocket state
+        thread_feedback_force(&fsock, kntxt);
+        gettimeofday(&client_lastnotif, NULL);
     }
 
     close(sock);
@@ -1170,7 +1249,7 @@ snd_seq_t *midi_initialize_interface(kntxt_t *kntxt) {
     if((err = snd_seq_create_simple_port(seq, "midi-dmx", caps, type)) < 0)
         diea("create: simple port", err);
 
-    if(!(ports = calloc(sizeof(snd_seq_addr_t), 1)))
+    if(!(ports = calloc(1, sizeof(snd_seq_addr_t))))
         diep("ports: calloc");
 
     // hardcoded keyboard port
@@ -1266,15 +1345,26 @@ void *thread_midi(void *extra) {
     int npfds;
 
     npfds = snd_seq_poll_descriptors_count(seq, POLLIN);
-    pfds = calloc(sizeof(*pfds), npfds);
+    pfds = calloc(npfds, sizeof(*pfds));
+
+    // FIXME: init with no midi control
+    midi_no_interface(kntxt);
 
     // polling events
     while(kntxt->keepgoing) {
+        // FIXME: thread disabled
+        usleep(200000);
+        continue;
+
         snd_seq_event_t *event;
 
         if(kntxt->interface != 1) {
             if(!(seq = midi_initialize_interface(kntxt))) {
                 usleep(20000);
+
+                // FIXME
+                midi_no_interface(kntxt);
+
                 continue;
             }
         }
@@ -1312,6 +1402,114 @@ void *thread_midi(void *extra) {
 
     return NULL;
 }
+
+typedef struct midi_socket_data_t {
+    uint8_t master;
+    uint8_t speed;
+    uint8_t strobe;
+    uint8_t blackout;
+    uint8_t full;
+    uint8_t preset;
+    uint8_t mask;
+
+} midi_socket_data_t;
+
+void *thread_midi_socket(void *extra) {
+    kntxt_t *kntxt = (kntxt_t *) extra;
+
+    // polling events
+    while(kntxt->keepgoing) {
+        int fwfd = -1, fwconn = -1;
+        char buffer[64];
+        memset(buffer, 0x00, sizeof(buffer));
+
+        struct sockaddr_un server_addr;
+        if((fwfd = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
+            diep("socket");
+        }
+
+        if(fwconn < 0) {
+            server_addr.sun_family = AF_UNIX;
+            strcpy(server_addr.sun_path, "/tmp/stageled-remote.sock");
+
+            if((fwconn = connect(fwfd, (struct sockaddr *) &server_addr, sizeof(server_addr))) < 0) {
+                logger("connect: unix: error");
+                close(fwfd);
+                fwfd = -1;
+            }
+        }
+
+        if(fwconn < 0) {
+            usleep(20000);
+            continue;
+        }
+
+        // logger("writing to sock %u", sizeof(fwbuf));
+        ssize_t len;
+        while((len = recv(fwfd, buffer, sizeof(buffer), MSG_NOSIGNAL)) > 0) {
+            if(len != sizeof(midi_socket_data_t)) {
+                logger("remote data size mismatch, ignoring");
+                continue;
+            }
+
+            logger("remote control data frame");
+            midi_socket_data_t *remote = (midi_socket_data_t *) buffer;
+
+            kntxt->midi.master = remote->master;
+            kntxt->speed = (1000000 / ((remote->speed) ? remote->speed : TARGET_FPS));
+            kntxt->strobe = remote->strobe;
+            kntxt->fullon = remote->full;
+            kntxt->blackout = remote->blackout;
+
+            if(remote->preset != kntxt->preset_id) {
+                // FIXME: overflow
+                if(kntxt->presets[remote->preset]) {
+                    pthread_mutex_lock(&kntxt->lock);
+
+                    logger("[+] loading preset %d: %s", remote->preset, kntxt->presets[remote->preset]);
+                    kntxt->preset = kntxt->presets[remote->preset];
+                    kntxt->preset_id = remote->preset;
+                    pthread_cond_signal(&kntxt->cond_presets);
+
+                    pthread_mutex_unlock(&kntxt->lock);
+                }
+            }
+
+            if(remote->mask != kntxt->mask_id) {
+                pthread_mutex_lock(&kntxt->lock);
+
+                if(remote->mask == 255) {
+                    kntxt->mask = NULL;
+                    kntxt->maskframe = (frame_t *) &kntxt->maskreset;
+
+                } else {
+                    if(kntxt->masks[remote->mask]) {
+                        logger("[+] loading mask %d: %s", remote->mask, kntxt->masks[remote->mask]);
+                        kntxt->mask = kntxt->masks[remote->mask];
+                        kntxt->mask_id = remote->mask;
+                        pthread_cond_signal(&kntxt->cond_masks);
+                    }
+                }
+
+                pthread_mutex_unlock(&kntxt->lock);
+            }
+        }
+
+
+        logger("remote read failed");
+
+        // Closing current socket and trying to reopen next time
+        close(fwfd);
+        fwfd = -1;
+        fwconn = -1;
+
+        usleep(20000);
+
+    }
+
+    return NULL;
+}
+
 
 //
 // console management
@@ -1668,13 +1866,13 @@ int main(int argc, char *argv[]) {
     (void) argv;
 
     printf("[+] initializing stage-led controle interface\n");
-    pthread_t netsend, feedback, midi, console, animate, presets, masks;
+    pthread_t netsend, feedback, midi, midisock, console, animate, presets, masks;
 
     // logger initializer
     memset(&mainlog, 0x00, sizeof(logger_t));
     pthread_mutex_init(&mainlog.lock, NULL);
     mainlog.capacity = LOGGER_SIZE;
-    mainlog.lines = (char **) calloc(sizeof(char *), mainlog.capacity);
+    mainlog.lines = (char **) calloc(mainlog.capacity, sizeof(char *));
 
     // create a local context
     kntxt_t mainctx;
@@ -1685,22 +1883,23 @@ int main(int argc, char *argv[]) {
 
     mainctx.keepgoing = 1;
 
-    mainctx.pixels = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL);
-    mainctx.maskpixels = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL);
-    mainctx.monitor = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL);
-    mainctx.preview = (pixel_t *) calloc(sizeof(pixel_t), LEDSTOTAL);
+    mainctx.pixels = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t));
+    mainctx.maskpixels = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t));
+    mainctx.monitor = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t));
+    mainctx.preview = (pixel_t *) calloc(LEDSTOTAL, sizeof(pixel_t));
 
     mainctx.midi.lines = 8; // 8 channels
-    mainctx.midi.sliders = calloc(sizeof(slider_t), mainctx.midi.lines);
+    mainctx.midi.sliders = calloc(mainctx.midi.lines, sizeof(slider_t));
     mainctx.speed = 1000000 / TARGET_FPS;
 
     mainctx.presets_total = 24;
     mainctx.masks_total = 24;
 
-    mainctx.presets = calloc(sizeof(char *), mainctx.presets_total);
-    mainctx.masks = calloc(sizeof(char *), mainctx.masks_total);
-    mainctx.midi.presets = calloc(sizeof(uint8_t), mainctx.presets_total);
-    mainctx.midi.masks = calloc(sizeof(uint8_t), mainctx.masks_total);
+    mainctx.presets = calloc(mainctx.presets_total, sizeof(char *));
+    mainctx.masks = calloc(mainctx.masks_total, sizeof(char *));
+    mainctx.midi.presets = calloc(mainctx.presets_total, sizeof(uint8_t));
+    mainctx.midi.masks = calloc(mainctx.masks_total, sizeof(uint8_t));
+    mainctx.mask_id = 255;
 
     // mainctx.presets[1] = "/home/maxux/git/stageled/templates/kermesse.png";
     // mainctx.presets[2] = "/home/maxux/git/stageled/templates/spectre3.png";
@@ -1758,6 +1957,10 @@ int main(int argc, char *argv[]) {
     if(pthread_create(&midi, NULL, thread_midi, kntxt))
         perror("thread: midi");
 
+    printf("[+] starting midi socket mapping thread\n");
+    if(pthread_create(&midisock, NULL, thread_midi_socket, kntxt))
+        perror("thread: midi socket");
+
     printf("[+] starting animator thread\n");
     if(pthread_create(&animate, NULL, thread_animate, kntxt))
         perror("thread: animate");
@@ -1779,6 +1982,7 @@ int main(int argc, char *argv[]) {
     pthread_join(netsend, NULL);
     pthread_join(feedback, NULL);
     pthread_join(midi, NULL);
+    pthread_join(midisock, NULL);
     pthread_join(animate, NULL);
     pthread_join(presets, NULL);
     pthread_join(masks, NULL);
