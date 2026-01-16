@@ -1,0 +1,52 @@
+html, body {
+    width: 100dvw;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+body {
+    background: var(--bs-black);
+}
+
+#main-container {
+    height: 100vh;
+    width: 100vw;
+}
+
+#websocket-header {
+    width: 100vw;
+    height: 48px;
+    border-bottom: dashed 1px var(--bs-gray-300);
+}
+
+#websocket-body {
+    width: 100vw;
+    height: 400px;
+    border-bottom: dashed 1px var(--bs-gray-300);
+}
+
+#websocket-footer {
+    width: 100vw;
+    height: 60px;
+}
+
+
+.slider {
+    width: 450px;
+    height: 24px;
+    appearance: none;
+    cursor: pointer;
+    border-radius: 15px;
+    background: #878787;
+    overflow: hidden;
+}
+
+.slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 7px;
+    padding: 0;
+    margin: 0;
+    height: 24px;
+    box-shadow: -407px 0 0 400px #f50;
+    background-color: #ffffff;
+}

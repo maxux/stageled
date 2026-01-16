@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+
+    <title>Stage LED Webui</title>
+    <link href="/static/bootstrap-5.3.3.min.css" rel="stylesheet">
+    <link href="/static/fawesome-all-6.6.0.min.css" rel="stylesheet">
+    <link href="/static/stageled.css" rel="stylesheet">
+
+    <script src="/static/stageled.js"></script>
+
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="mobile-web-app-capable" content="yes">
+</head>
+
+<body class="body-regular">
+  <main class="d-flex flex-nowrap" id="main">
+  <div id="main-container">
+    <div id="websocket-header">
+    </div>
+
+    <div id="websocket-body">
+      <div>
+        <span>MASTER</span> <input type="range" min="0" max="255" value="0" class="slider" id="channel-master" style="width: 400px;">
+      </div>
+      <div>
+        <span>SPEED</span> <input type="range" min="0" max="255" value="0" class="slider" id="channel-speed" style="width: 400px;">
+      </div>
+      <div>
+        <span>STROBE</span> <input type="range" min="0" max="255" value="0" class="slider" id="channel-strobe" style="width: 400px;">
+      </div>
+
+      <input type="checkbox" class="btn-check" id="master-blackout" autocomplete="off">
+      <label class="btn btn-outline-danger" for="master-blackout">Blackout</label>
+
+      <input type="checkbox" class="btn-check" id="master-full" autocomplete="off">
+      <label class="btn btn-outline-light" for="master-full">Full</label>
+
+      <div id="animation-buttons" class="m-3">
+
+      </div>
+
+      <div id="masks-buttons" class="m-3">
+
+      </div>
+    </div>
+
+
+    <div id="websocket-footer">
+      <div>
+        <span id="websocket-status" class="badge text-bg-info">Initializing</span>
+        <span id="controler-status" class="badge text-bg-info">Waiting for controler</span>
+        <span class="badge text-bg-secondary">Frames</span>
+        <span class="badge text-bg-dark" id="heartbeat-fnw">...</span>
+      </div>
+
+      <div>
+        <span class="badge text-bg-secondary">PSU1</span>
+        <span class="badge text-bg-dark me-2" id="heartbeat-v0">
+            <span class="val">...</span> <span class="unit"> V</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-a0">
+            <span class="val">...</span> <span class="unit"> A</span>
+        </span>
+
+        <span class="badge text-bg-secondary">PSU2</span>
+        <span class="badge text-bg-dark me-2" id="heartbeat-v1">
+            <span class="val">...</span> <span class="unit">V</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-a1">
+            <span class="val">...</span> <span class="unit">A</span>
+        </span>
+
+        <span class="badge text-bg-secondary">PSU3</span>
+        <span class="badge text-bg-dark me-2" id="heartbeat-v2">
+            <span class="val">...</span> <span class="unit">V</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-a2">
+            <span class="val">...</span> <span class="unit">A</span>
+        </span>
+
+        <span class="badge text-bg-secondary">MCU Temp</span>
+        <span class="badge text-bg-dark me-2" id="heartbeat-coretemp">
+            <span class="val">...</span><span class="unit">°C</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-montemp">
+            <span class="val">...</span><span class="unit">°C</span>
+        </span>
+
+        <span class="badge text-bg-secondary">Ext Temp</span>
+        <span class="badge text-bg-dark me-2" id="heartbeat-pwtemp">
+            <span class="val">...</span><span class="unit">°C</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-cmptemp">
+            <span class="val">...</span><span class="unit">°C</span>
+        </span>
+      </div>
+    </div>
+
+    <!--
+    <ul class="list-group font-monospace fw-bold" id="heartbeat">
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div class="flex-grow-1 me-3">Frames</div>
+        <span class="badge text-bg-dark" id="heartbeat-fnw"></span>
+      </li>
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div class="flex-grow-1 me-3">PSU1</div>
+        <span class="badge text-bg-dark me-2" id="heartbeat-v0">
+            <span class="val"></span> <span class="unit"> V</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-a0">
+            <span class="val"></span> <span class="unit"> A</span>
+        </span>
+      </li>
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div class="flex-grow-1 me-3">PSU2</div>
+        <span class="badge text-bg-dark me-2" id="heartbeat-v1">
+            <span class="val"></span> <span class="unit">V</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-a1">
+            <span class="val"></span> <span class="unit">A</span>
+        </span>
+      </li>
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div class="flex-grow-1 me-3">PSU3</div>
+        <span class="badge text-bg-dark me-2" id="heartbeat-v2">
+            <span class="val"></span> <span class="unit">V</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-a2">
+            <span class="val"></span> <span class="unit">A</span>
+        </span>
+      </li>
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div class="flex-grow-1 me-3">MCU Temp</div>
+        <span class="badge text-bg-dark me-2" id="heartbeat-coretemp">
+            <span class="val"></span><span class="unit">°C</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-montemp">
+            <span class="val"></span><span class="unit">°C</span>
+        </span>
+      </li>
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div class="flex-grow-1 me-3">Ext Temp</div>
+        <span class="badge text-bg-dark me-2" id="heartbeat-pwtemp">
+            <span class="val"></span><span class="unit">°C</span>
+        </span>
+        <span class="badge text-bg-dark" id="heartbeat-cmptemp">
+            <span class="val"></span><span class="unit">°C</span>
+        </span>
+      </li>
+    </ul>
+    -->
+  </div>
+  </main>
+
+  <script src="/static/bootstrap-5.3.3.bundle.min.js"></script>
+</body>
+</html>
