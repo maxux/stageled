@@ -7,151 +7,161 @@
     <link href="/static/bootstrap-5.3.3.min.css" rel="stylesheet">
     <link href="/static/fawesome-all-6.6.0.min.css" rel="stylesheet">
     <link href="/static/stageled.css" rel="stylesheet">
+    <link href="/static/light.ico" rel="icon" type="image/x-icon">
 
     <script src="/static/stageled.js"></script>
 
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
+
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="mobile-web-app-capable" content="yes">
+    <link rel="apple-touch-icon" href="/static/light.png">
 </head>
 
-<body class="body-regular">
+<body>
+  <div class="xlimits"></div>
+
   <main class="d-flex flex-nowrap" id="main">
   <div id="main-container">
     <div id="websocket-header">
     </div>
 
-    <div id="websocket-body">
-      <div>
-        <span>MASTER</span> <input type="range" min="0" max="255" value="0" class="slider" id="channel-master" style="width: 400px;">
+    <div id="websocket-body" class="text-light">
+      <div class="d-flex align-items-center gap-4 my-2">
+        <div style="width: 65px">
+          <label for="channel-master">Master</label>
+        </div>
+        <div>
+          <input type="range" min="0" max="255" value="0" class="slider" id="channel-master">
+          <span class="font-monospace input-value">0</span>
+        </div>
+        <div>
+          <button type="button" class="btn btn-dark button-fadeout" data-slider="channel-master">Fade Out</button>
+          <button type="button" class="btn btn-primary button-set-slider" data-slider="channel-master" data-slideval="0">Min</button>
+          <button type="button" class="btn bg-indigo button-set-slider" data-slider="channel-master" data-slideval="48">Low</button>
+          <button type="button" class="btn btn-danger button-set-slider" data-slider="channel-master" data-slideval="255">Max</button>
+        </div>
+        <div class="ms-auto">
+          <input type="checkbox" class="btn-check" id="master-blackout" autocomplete="off">
+          <label class="btn btn-outline-secondary" for="master-blackout">Blackout</label>
+
+          <input type="checkbox" class="btn-check" id="master-full" autocomplete="off">
+          <label class="btn btn-outline-light" for="master-full">Full</label>
+        </div>
       </div>
-      <div>
-        <span>SPEED</span> <input type="range" min="0" max="255" value="0" class="slider" id="channel-speed" style="width: 400px;">
+      <div class="d-flex align-items-center gap-4 my-2">
+        <div style="width: 65px">
+          <label for="channel-speed">Speed</label>
+        </div>
+        <div>
+          <input type="range" min="0" max="255" value="0" class="slider" id="channel-speed" style="width: 400px;">
+          <span class="font-monospace input-value">0</span>
+        </div>
+        <div>
+          <button type="button" class="btn btn-dark button-set-slider" data-slider="channel-speed" data-slideval="10">Slow</button>
+          <button type="button" class="btn btn-success button-set-slider" data-slider="channel-speed" data-slideval="0">Normal</button>
+          <button type="button" class="btn btn-info button-set-slider" data-slider="channel-speed" data-slideval="110">Mid</button>
+          <button type="button" class="btn btn-danger button-set-slider" data-slider="channel-speed" data-slideval="255">Fast</button>
+        </div>
+        <div class="ms-auto">
+          <input type="checkbox" class="btn-check" id="manual-frames" autocomplete="off">
+          <label class="btn btn-outline-info" for="manual-frames">Manual</label>
+
+          <button type="button" class="btn bg-teal frames-next" data-action="frames-next">Next</button>
+        </div>
       </div>
-      <div>
-        <span>STROBE</span> <input type="range" min="0" max="255" value="0" class="slider" id="channel-strobe" style="width: 400px;">
+      <div class="d-flex align-items-center gap-4 my-2">
+        <div style="width: 65px">
+          <span>Strobe</span>
+        </div>
+        <div>
+          <input type="range" min="0" max="255" value="0" class="slider" id="channel-strobe" style="width: 400px;">
+          <span class="font-monospace input-value">0</span>
+        </div>
+        <div>
+          <button type="button" class="btn btn-warning button-push" data-slider="channel-strobe">Flash</button>
+        </div>
+        <div class="ms-auto">
+          <button type="button" class="btn btn-dark button-set-slider" data-slider="channel-strobe" data-slideval="0">Off</button>
+          <button type="button" class="btn btn-danger button-set-slider" data-slider="channel-strobe" data-slideval="255">Max</button>
+        </div>
       </div>
 
-      <input type="checkbox" class="btn-check" id="master-blackout" autocomplete="off">
-      <label class="btn btn-outline-danger" for="master-blackout">Blackout</label>
-
-      <input type="checkbox" class="btn-check" id="master-full" autocomplete="off">
-      <label class="btn btn-outline-light" for="master-full">Full</label>
-
-      <div id="animation-buttons" class="m-3">
+      <div class="row mt-3 border-0 border-top">
+      <div id="animation-buttons" class="my-3 col-6">
 
       </div>
 
-      <div id="masks-buttons" class="m-3">
+      <div id="masks-buttons" class="my-3 col-6">
 
+      </div>
       </div>
     </div>
 
 
     <div id="websocket-footer">
-      <div>
+      <div class="d-flex justify-content-evenly my-2 mx-3">
+        <div class="d-flex">
+          <span class="badge text-bg-dark">PW1</span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-v0">
+            <span class="val">...</span> <span class="unit"> V</span>
+          </span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-a0">
+            <span class="val">...</span> <span class="unit"> A</span>
+          </span>
+        </div>
+
+        <div class="d-flex">
+          <span class="badge text-bg-dark">PW2</span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-v1">
+            <span class="val">...</span> <span class="unit">V</span>
+          </span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-a1">
+            <span class="val">...</span> <span class="unit">A</span>
+          </span>
+        </div>
+
+        <div class="d-flex">
+          <span class="badge text-bg-dark">PW3</span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-v2">
+            <span class="val">...</span> <span class="unit">V</span>
+          </span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-a2">
+            <span class="val">...</span> <span class="unit">A</span>
+          </span>
+        </div>
+
+        <div class="d-flex">
+          <span class="badge text-bg-dark">MCU</span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-coretemp">
+            <span class="val">...</span><span class="unit">°C</span>
+          </span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-montemp">
+            <span class="val">...</span><span class="unit">°C</span>
+          </span>
+        </div>
+
+        <div class="d-flex">
+          <span class="badge text-bg-dark">EXT</span>
+          <span class="badge text-bg-dark rounded-pill" id="heartbeat-pwtemp">
+            <span class="val">...</span><span class="unit">°C</span>
+          </span>
+            <span class="badge text-bg-dark rounded-pill" id="heartbeat-cmptemp">
+            <span class="val">...</span><span class="unit">°C</span>
+          </span>
+        </div>
+
+        <div class="d-flex">
+          <span class="badge text-bg-dark ms-auto">Frames</span>
+          <span class="badge text-bg-primary rounded-pill" id="heartbeat-fnw">...</span>
+        </div>
+      </div>
+
+      <div class="d-flex gap-3 mx-3 justify-content-center">
         <span id="websocket-status" class="badge text-bg-info">Initializing</span>
         <span id="controler-status" class="badge text-bg-info">Waiting for controler</span>
-        <span class="badge text-bg-secondary">Frames</span>
-        <span class="badge text-bg-dark" id="heartbeat-fnw">...</span>
-      </div>
-
-      <div>
-        <span class="badge text-bg-secondary">PSU1</span>
-        <span class="badge text-bg-dark me-2" id="heartbeat-v0">
-            <span class="val">...</span> <span class="unit"> V</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-a0">
-            <span class="val">...</span> <span class="unit"> A</span>
-        </span>
-
-        <span class="badge text-bg-secondary">PSU2</span>
-        <span class="badge text-bg-dark me-2" id="heartbeat-v1">
-            <span class="val">...</span> <span class="unit">V</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-a1">
-            <span class="val">...</span> <span class="unit">A</span>
-        </span>
-
-        <span class="badge text-bg-secondary">PSU3</span>
-        <span class="badge text-bg-dark me-2" id="heartbeat-v2">
-            <span class="val">...</span> <span class="unit">V</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-a2">
-            <span class="val">...</span> <span class="unit">A</span>
-        </span>
-
-        <span class="badge text-bg-secondary">MCU Temp</span>
-        <span class="badge text-bg-dark me-2" id="heartbeat-coretemp">
-            <span class="val">...</span><span class="unit">°C</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-montemp">
-            <span class="val">...</span><span class="unit">°C</span>
-        </span>
-
-        <span class="badge text-bg-secondary">Ext Temp</span>
-        <span class="badge text-bg-dark me-2" id="heartbeat-pwtemp">
-            <span class="val">...</span><span class="unit">°C</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-cmptemp">
-            <span class="val">...</span><span class="unit">°C</span>
-        </span>
       </div>
     </div>
-
-    <!--
-    <ul class="list-group font-monospace fw-bold" id="heartbeat">
-      <li class="list-group-item d-flex justify-content-between align-items-center">
-        <div class="flex-grow-1 me-3">Frames</div>
-        <span class="badge text-bg-dark" id="heartbeat-fnw"></span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between align-items-center">
-        <div class="flex-grow-1 me-3">PSU1</div>
-        <span class="badge text-bg-dark me-2" id="heartbeat-v0">
-            <span class="val"></span> <span class="unit"> V</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-a0">
-            <span class="val"></span> <span class="unit"> A</span>
-        </span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between align-items-center">
-        <div class="flex-grow-1 me-3">PSU2</div>
-        <span class="badge text-bg-dark me-2" id="heartbeat-v1">
-            <span class="val"></span> <span class="unit">V</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-a1">
-            <span class="val"></span> <span class="unit">A</span>
-        </span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between align-items-center">
-        <div class="flex-grow-1 me-3">PSU3</div>
-        <span class="badge text-bg-dark me-2" id="heartbeat-v2">
-            <span class="val"></span> <span class="unit">V</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-a2">
-            <span class="val"></span> <span class="unit">A</span>
-        </span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between align-items-center">
-        <div class="flex-grow-1 me-3">MCU Temp</div>
-        <span class="badge text-bg-dark me-2" id="heartbeat-coretemp">
-            <span class="val"></span><span class="unit">°C</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-montemp">
-            <span class="val"></span><span class="unit">°C</span>
-        </span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between align-items-center">
-        <div class="flex-grow-1 me-3">Ext Temp</div>
-        <span class="badge text-bg-dark me-2" id="heartbeat-pwtemp">
-            <span class="val"></span><span class="unit">°C</span>
-        </span>
-        <span class="badge text-bg-dark" id="heartbeat-cmptemp">
-            <span class="val"></span><span class="unit">°C</span>
-        </span>
-      </li>
-    </ul>
-    -->
   </div>
   </main>
 

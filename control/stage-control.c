@@ -183,6 +183,7 @@ typedef struct kntxt_t {
     uint8_t fullon;
     uint8_t strobe;
     uint8_t strobe_state;
+    uint8_t manualmode;
     uint32_t strobe_index;
     uint32_t strobe_duration;
 
@@ -489,15 +490,29 @@ void *thread_animate(void *extra) {
         // usleep(waiting);
         thread_wait(waiting);
 
-        line += 1;
+        pthread_mutex_lock(&kntxt->lock);
+
+        int increment = 1;
+        if(kntxt->manualmode) {
+            // mode 1 is enabled, mode 2 is next
+            if(kntxt->manualmode == 1) {
+                increment = 0;
+            }
+
+            kntxt->manualmode = 1;
+        }
+
+        line += increment;
         if(line >= frame->height)
             line = 0;
 
         if(maskframe) {
-            maskline += 1;
+            maskline += increment;
             if(maskline >= maskframe->height)
                 maskline = 0;
         }
+
+        pthread_mutex_unlock(&kntxt->lock);
     }
 
     return NULL;
@@ -852,6 +867,8 @@ typedef struct feedback_unix_t {
 } feedback_unix_t;
 
 void thread_feedback_force(feedback_unix_t *fsock, kntxt_t *kntxt) {
+    char errbuf[128];
+
     if(fsock->fd < 0) {
         if((fsock->fd = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
             diep("socket");
@@ -862,17 +879,21 @@ void thread_feedback_force(feedback_unix_t *fsock, kntxt_t *kntxt) {
             strcpy(fsock->saddr.sun_path, "/tmp/stageled.sock");
 
             if((fsock->conn = connect(fsock->fd, (struct sockaddr *) &fsock->saddr, sizeof(fsock->saddr))) < 0) {
-                logger("connect: unix: error");
+                sprintf(errbuf, "[-] feedback: connect: %s", strerror(errno));
+                logger(errbuf);
+
                 close(fsock->fd);
                 fsock->fd = -1;
                 return;
             }
+
+            logger("[+] feedback: unix: connection established");
         }
     }
 
     // logger("writing to sock %u", sizeof(fwbuf));
     if(send(fsock->fd, &fsock->buffer, sizeof(fsock->buffer), MSG_NOSIGNAL) < 0) {
-        logger("fw write: failed");
+        logger("[-] feedback: send: failed");
 
         // Closing current socket and trying to reopen next time
         close(fsock->fd);
@@ -1219,7 +1240,7 @@ int midi_handle_event(const snd_seq_event_t *ev, kntxt_t *kntxt, snd_seq_t *seq)
 
 void *midi_no_interface(kntxt_t *kntxt) {
     // force master to full
-    kntxt->midi.master = 255;
+    kntxt->midi.master = 0; // 255;
 
     // force segments to full
     kntxt->midi.sliders[0].value = 255;
@@ -1409,13 +1430,40 @@ typedef struct midi_socket_data_t {
     uint8_t strobe;
     uint8_t blackout;
     uint8_t full;
+    uint8_t manual;
+    uint8_t nextframe;
     uint8_t preset;
     uint8_t mask;
 
 } midi_socket_data_t;
 
+char *thread_midi_socket_buildlist(kntxt_t *kntxt, char *dst, size_t maxlen) {
+    pthread_mutex_lock(&kntxt->lock);
+
+    for(int a = 0; a < 24; a++) {
+        if(kntxt->presets[a]) {
+            strcat(dst, kntxt->presets[a]);
+        }
+
+        strcat(dst, "\n");
+    }
+
+    for(int a = 0; a < 24; a++) {
+        if(kntxt->masks[a]) {
+            strcat(dst, kntxt->masks[a]);
+        }
+
+        strcat(dst, "\n");
+    }
+
+    pthread_mutex_unlock(&kntxt->lock);
+
+    return dst;
+}
+
 void *thread_midi_socket(void *extra) {
     kntxt_t *kntxt = (kntxt_t *) extra;
+    char errbuf[128];
 
     // polling events
     while(kntxt->keepgoing) {
@@ -1433,9 +1481,25 @@ void *thread_midi_socket(void *extra) {
             strcpy(server_addr.sun_path, "/tmp/stageled-remote.sock");
 
             if((fwconn = connect(fwfd, (struct sockaddr *) &server_addr, sizeof(server_addr))) < 0) {
-                logger("connect: unix: error");
+                sprintf(errbuf, "[-] midi: unix: connect: %s", strerror(errno));
+                logger(errbuf);
+
                 close(fwfd);
                 fwfd = -1;
+
+                // cooldown
+                usleep(1000000);
+
+            } else {
+                logger("[+] midi: unix: connection established");
+                char *buflist = calloc(1024, 1024);
+                thread_midi_socket_buildlist(kntxt, buflist, 1024 * 1024);
+                size_t buflen = strlen(buflist);
+
+                logger("[+] sending presets list");
+                if(send(fwfd, buflist, buflen, 0) != buflen) {
+                    perror("send: presets list");
+                }
             }
         }
 
@@ -1452,7 +1516,7 @@ void *thread_midi_socket(void *extra) {
                 continue;
             }
 
-            logger("remote control data frame");
+            // logger("remote control data frame");
             midi_socket_data_t *remote = (midi_socket_data_t *) buffer;
 
             kntxt->midi.master = remote->master;
@@ -1460,6 +1524,10 @@ void *thread_midi_socket(void *extra) {
             kntxt->strobe = remote->strobe;
             kntxt->fullon = remote->full;
             kntxt->blackout = remote->blackout;
+            kntxt->manualmode = remote->manual;
+            if(kntxt->manualmode && remote->nextframe) {
+                kntxt->manualmode = 2;
+            }
 
             if(remote->preset != kntxt->preset_id) {
                 // FIXME: overflow
@@ -1496,7 +1564,7 @@ void *thread_midi_socket(void *extra) {
         }
 
 
-        logger("remote read failed");
+        logger("[-] midi: socket: remote read failed");
 
         // Closing current socket and trying to reopen next time
         close(fwfd);
@@ -1673,6 +1741,11 @@ void *thread_console(void *extra) {
 
         console_cursor_move(upper + 2, 14);
         printf(" | refresh %3d / flash %03d / index %3d", kntxt->strobe, kntxt->strobe_duration, kntxt->strobe_index);
+        if(kntxt->manualmode == 0) {
+            printf(" | Default running mode");
+        } else {
+            printf(" | MANUAL MODE ENABLED ");
+        }
 
         console_cursor_move(upper + 3, 2);
         printf("Speed : % 4d [%.1f fps] %-10s", kntxt->speed, speedfps, "");
@@ -1909,31 +1982,48 @@ int main(int argc, char *argv[]) {
     // mainctx.presets[6] = "/home/maxux/git/stageled/templates/cedric.png";
 
     int i = 0;
-    mainctx.presets[i++] = "debug.png";
-    mainctx.presets[i++] = "thunder-colors-1.png";
-    mainctx.presets[i++] = "thunder-colors-2.png";
-    mainctx.presets[i++] = "thunder-colors-3.png";
-    mainctx.presets[i++] = "thunder-test.png";
-    mainctx.presets[i++] = "linear-solid.png";
-
+    // mainctx.presets[i++] = "debug.png";
     mainctx.presets[i++] = "rainbow.png";
-    mainctx.presets[i++] = "testku.png";
-    mainctx.presets[22] = "full-black.png";
-    mainctx.presets[23] = "full.png";
+    mainctx.presets[i++] = "jshine.png";
+    mainctx.presets[i++] = "frost-purple.png";
+    mainctx.presets[i++] = "lemon.png";
+    mainctx.presets[i++] = "purplemon.png";
+    mainctx.presets[i++] = "bluepink.png";
+    mainctx.presets[i++] = "lightcold.png";
+    mainctx.presets[i++] = "hotbis.png";
+    mainctx.presets[i++] = "unicorn.png";
+    mainctx.presets[i++] = "unicornbis.png";
+    mainctx.presets[i++] = "wiretap.png";
+    mainctx.presets[i++] = "purpluch.png";
+    mainctx.presets[i++] = "instagram.png";
+    mainctx.presets[i++] = "tarantado.png";
+    mainctx.presets[i++] = "cool.png";
+    mainctx.presets[i++] = "frost.png";
+
+
+    // mainctx.presets[i++] = "rainbow.png";
+    // mainctx.presets[i++] = "testku.png";
+    // mainctx.presets[22] = "full-black.png";
+    // mainctx.presets[23] = "full.png";
 
     mainctx.preset = mainctx.presets[0];
 
     i = 0;
+    mainctx.masks[i++] = "mask-full-diag.png";
+    mainctx.masks[i++] = "mask-full-diag-test.png";
+    // mainctx.masks[i++] = "mask-full-diag-bis.png";
+    mainctx.masks[i++] = "mask-full-diag-smooth.png";
+    mainctx.masks[i++] = "mask-full-diag-hard.png";
     mainctx.masks[i++] = "mask-diagonal.png";
     mainctx.masks[i++] = "mask-holes.png";
-    mainctx.masks[i++] = "mask-thunder.png";
-    mainctx.masks[i++] = "mask-thunder-1.png";
-    mainctx.masks[i++] = "mask-thunder-2.png";
-    mainctx.masks[i++] = "mask-thunder-front-string.png";
+    // mainctx.masks[i++] = "mask-thunder.png";
+    // mainctx.masks[i++] = "mask-thunder-1.png";
+    // mainctx.masks[i++] = "mask-thunder-2.png";
+    // mainctx.masks[i++] = "mask-thunder-front-string.png";
     mainctx.masks[i++] = "mask-thunder-full-string.png";
-    mainctx.masks[i++] = "mask-thunder-segment-smooth.png";
-    mainctx.masks[i++] = "mask-thunder-segment-smooth-2.png";
-    mainctx.masks[i++] = "mask-thunder-pattern-1.png";
+    // mainctx.masks[i++] = "mask-thunder-segment-smooth.png";
+    // mainctx.masks[i++] = "mask-thunder-segment-smooth-2.png";
+    // mainctx.masks[i++] = "mask-thunder-pattern-1.png";
     mainctx.masks[i++] = "mask-thunder-pattern-2.png";
     mainctx.masks[i++] = "mask-segments-roll.png";
     mainctx.masks[i++] = "mask-smooth-cross.png";

@@ -2,6 +2,13 @@ html, body {
     width: 100dvw;
     height: 100dvh;
     overflow: hidden;
+    user-select: none;
+}
+
+* {
+    touch-action: manipulation;
+    pointer-events: auto !important;
+    user-select: none;
 }
 
 body {
@@ -14,26 +21,39 @@ body {
 }
 
 #websocket-header {
-    width: 100vw;
-    height: 48px;
+    /* width: 100vw; */
+    width: 1080px;
+    height: 16px;
     border-bottom: dashed 1px var(--bs-gray-300);
 }
 
 #websocket-body {
-    width: 100vw;
-    height: 400px;
+    /* width: 100vw; */
+    width: 1080px;
+    height: 560px;
+    padding-left: 1em;
     border-bottom: dashed 1px var(--bs-gray-300);
+    /* border-right: solid 1px red; */
 }
 
 #websocket-footer {
-    width: 100vw;
+    width: 1080px;
     height: 60px;
 }
 
+button, input {
+    touch-action: manipulation;
+    pointer-events: auto !important;
+}
+
+span.input-value {
+    display: inline-block;
+    width: 32px;
+}
 
 .slider {
-    width: 450px;
-    height: 24px;
+    width: 400px;
+    height: 32px;
     appearance: none;
     cursor: pointer;
     border-radius: 15px;
@@ -46,7 +66,64 @@ body {
     width: 7px;
     padding: 0;
     margin: 0;
-    height: 24px;
+    height: 32px;
     box-shadow: -407px 0 0 400px #f50;
     background-color: #ffffff;
+}
+
+.limits {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1080px;
+    height: 682px;
+    border: solid 1px red;
+    z-index: 0;
+}
+
+#websocket-footer .badge {
+    display: inline-block;
+    min-width: 50px;
+}
+
+#websocket-footer #heartbeat-fnw {
+    display: inline-block;
+    min-width: 80px;
+}
+
+.xactive {
+    outline: 0;
+    --bs-focus-ring-color: rgba(255, 255, 255, 0.8);
+    /* box-shadow: var(--bs-focus-ring-x0) var(--bs-focus-ring-y,0) var(--bs-focus-ring-blur,0) var(--bs-focus-ring-width) var(--bs-focus-ring-color); */
+    animation-iteration-count: infinite;
+    animation-name: blinker;
+    animation-duration: 1s;
+    animation-direction: alternate-reverse;
+    animation-timing-function: ease-in-out;
+}
+
+@keyframes blinker {
+    from { box-shadow: 0 0 0 0.25rem rgba(var(--bs-danger-rgb), 0) }
+    to { box-shadow: 0 0 0 0.25rem rgba(var(--bs-danger-rgb), 1) }
+}
+
+.bg-indigo, .btn.bg-indigo:hover, .btn.bg-indigo:active {
+    background-color: var(--bs-indigo);
+    color: var(--bs-light);
+}
+
+.bg-purple, .btn.bg-purple:hover, .btn.bg-purple:active {
+    background-color: var(--bs-purple);
+}
+
+.bg-pink, .btn.bg-pink:hover, .btn.bg-pink:active {
+    background-color: var(--bs-pink);
+}
+
+.bg-orange, .btn.bg-orange:hover, .btn.bg-orange:active {
+    background-color: var(--bs-orange);
+}
+
+.bg-teal, .btn.bg-teal:hover, .btn.bg-teal:active {
+    background-color: var(--bs-teal);
 }
